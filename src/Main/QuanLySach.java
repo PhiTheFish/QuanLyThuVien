@@ -10,24 +10,44 @@ import java.sql.*;
 
 public class QuanLySach extends JFrame {
     private static final long serialVersionUID = 1L;
-    private JTextField txtMaSach, txtTenSach, txtTacGia, txtNXB;
+    private JTextField txtMaSach, txtTenSach, txtTacGia, txtNXB, txtNamXB, txtSoLuong;
+    private JComboBox<TheLoaiItem> cboTheLoai;
     private JTable table;
     private DefaultTableModel model;
 
-    // Kết nối CSD
+    // Kết nối CSDL
     // Thay đổi 'DESKTOP-ASI6E70\SQLEXPRESS:1433' thành tên Server/Instance trên máy thầy cô để có thể kết nối
     String url = "jdbc:sqlserver://DESKTOP-ASI6E70\\SQLEXPRESS:1433;databaseName=QuanLyThuvien;encrypt=true;trustServerCertificate=true;";
     String user = "admin";
     String pass = "123456";
 
+    private static class TheLoaiItem {
+        private final int maTheLoai;
+        private final String tenTheLoai;
+
+        public TheLoaiItem(int maTheLoai, String tenTheLoai) {
+            this.maTheLoai = maTheLoai;
+            this.tenTheLoai = tenTheLoai;
+        }
+
+        public int getMaTheLoai() {
+            return maTheLoai;
+        }
+
+        @Override
+        public String toString() {
+            return tenTheLoai;
+        }
+    }
+
     public QuanLySach() {
         setTitle("Phần Mềm Quản Lý Thư Viện - Quản Lý Sách");
-        setSize(900, 600);
+        setSize(1020, 660);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout(10, 10));
 
-        //Tiêu đề
+        // Tiêu đề
         JPanel panelTop = new JPanel(new FlowLayout(FlowLayout.LEFT));
         panelTop.setBackground(new Color(230, 235, 245));
         JLabel lblTitle = new JLabel("📚 Danh Sách Sách Trong Thư Viện");
@@ -37,28 +57,42 @@ public class QuanLySach extends JFrame {
         add(panelTop, BorderLayout.NORTH);
 
         // Bảng ở giữa
-        model = new DefaultTableModel();
+        model = new DefaultTableModel() {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
         model.addColumn("Mã Sách");
         model.addColumn("Tên Sách");
         model.addColumn("Tác Giả");
         model.addColumn("Nhà Xuất Bản");
+        model.addColumn("Năm Xuất Bản");
+        model.addColumn("Số Lượng");
+        model.addColumn("Thể Loại");
+        model.addColumn("MaTheLoai"); // Cột ẩn để đồng bộ JComboBox
 
         table = new JTable(model);
         JScrollPane scrollPane = new JScrollPane(table);
-        
+
+        // Ẩn cột MaTheLoai trên giao diện nhưng vẫn giữ dữ liệu trong model
+        table.getColumnModel().getColumn(7).setMinWidth(0);
+        table.getColumnModel().getColumn(7).setMaxWidth(0);
+        table.getColumnModel().getColumn(7).setPreferredWidth(0);
+
         // Nhập và nút
         JPanel panelBottom = new JPanel(new BorderLayout(10, 10));
-        
+
         // Các ô nhập liệu (Bên trái)
-        JPanel panelFields = new JPanel(new GridLayout(4, 2, 10, 10));
+        JPanel panelFields = new JPanel(new GridLayout(7, 2, 10, 10));
         panelFields.setBorder(BorderFactory.createTitledBorder(
-            BorderFactory.createEtchedBorder(), "Thông tin chi tiết", 
+            BorderFactory.createEtchedBorder(), "Thông tin chi tiết",
             TitledBorder.LEFT, TitledBorder.TOP, new Font("Arial", Font.BOLD, 12), Color.BLUE
         ));
 
         panelFields.add(new JLabel("  Mã Sách:"));
         txtMaSach = new JTextField();
-        txtMaSach.setEditable(false); // Mã tự tăng nên không cho sửa trực tiếp
+        txtMaSach.setEditable(false);
         txtMaSach.setBackground(new Color(240, 240, 240));
         panelFields.add(txtMaSach);
 
@@ -74,14 +108,26 @@ public class QuanLySach extends JFrame {
         txtNXB = new JTextField();
         panelFields.add(txtNXB);
 
+        panelFields.add(new JLabel("  Năm Xuất Bản:"));
+        txtNamXB = new JTextField();
+        panelFields.add(txtNamXB);
+
+        panelFields.add(new JLabel("  Số Lượng:"));
+        txtSoLuong = new JTextField();
+        panelFields.add(txtSoLuong);
+
+        panelFields.add(new JLabel("  Thể Loại:"));
+        cboTheLoai = new JComboBox<>();
+        panelFields.add(cboTheLoai);
+
         // Các nút thao tác ADD, UPDATE, DELETE (Bên phải)
         JPanel panelButtons = new JPanel(new GridLayout(3, 1, 10, 15));
         panelButtons.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        
+
         JButton btnAdd = new JButton("➕ ADD");
         JButton btnUpdate = new JButton("🔄 Update");
         JButton btnDelete = new JButton("❌ Delete");
-        
+
         btnAdd.setBackground(new Color(220, 245, 220));
         btnUpdate.setBackground(new Color(220, 235, 255));
         btnDelete.setBackground(new Color(255, 220, 220));
@@ -97,20 +143,27 @@ public class QuanLySach extends JFrame {
         JPanel panelCenterMain = new JPanel(new BorderLayout(5, 5));
         panelCenterMain.add(scrollPane, BorderLayout.CENTER);
         panelCenterMain.add(panelBottom, BorderLayout.SOUTH);
-        
+
         add(panelCenterMain, BorderLayout.CENTER);
 
-        // Cho dữ liệu từ SQL lên bảng
+        // Nạp dữ liệu ban đầu
+        loadTheLoaiToComboBox();
         loadDataToTable();
 
-        // Ấn trên bảng
+        // Chọn dòng trên bảng
         table.getSelectionModel().addListSelectionListener(_ -> {
             int row = table.getSelectedRow();
             if (row >= 0) {
-                txtMaSach.setText(table.getValueAt(row, 0).toString());
-                txtTenSach.setText(table.getValueAt(row, 1).toString());
-                txtTacGia.setText(table.getValueAt(row, 2).toString());
-                txtNXB.setText(table.getValueAt(row, 3).toString());
+                txtMaSach.setText(valueOrEmpty(table.getValueAt(row, 0)));
+                txtTenSach.setText(valueOrEmpty(table.getValueAt(row, 1)));
+                txtTacGia.setText(valueOrEmpty(table.getValueAt(row, 2)));
+                txtNXB.setText(valueOrEmpty(table.getValueAt(row, 3)));
+                txtNamXB.setText(valueOrEmpty(table.getValueAt(row, 4)));
+                txtSoLuong.setText(valueOrEmpty(table.getValueAt(row, 5)));
+
+                Object maTLObj = table.getValueAt(row, 7);
+                Integer maTL = (maTLObj instanceof Integer) ? (Integer) maTLObj : null;
+                selectTheLoaiById(maTL);
             }
         });
 
@@ -118,20 +171,37 @@ public class QuanLySach extends JFrame {
         btnAdd.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (txtTenSach.getText().isEmpty() || txtTacGia.getText().isEmpty()) {
+                if (txtTenSach.getText().trim().isEmpty() || txtTacGia.getText().trim().isEmpty()) {
                     JOptionPane.showMessageDialog(null, "Vui lòng nhập tên sách và tác giả!");
                     return;
                 }
-                try {
-                    Connection conn = DriverManager.getConnection(url, user, pass);
-                    String sql = "INSERT INTO Sach (TenSach, TacGia, NhaXuatBản) VALUES (?, ?, ?)";
+
+                Integer namXB = parseNullableInt(txtNamXB.getText(), "Năm xuất bản");
+                if (namXB == null && !txtNamXB.getText().trim().isEmpty()) return;
+
+                Integer soLuong = parseNullableInt(txtSoLuong.getText(), "Số lượng");
+                if (soLuong == null && !txtSoLuong.getText().trim().isEmpty()) return;
+
+                Integer maTheLoai = getSelectedMaTheLoai();
+
+                try (Connection conn = DriverManager.getConnection(url, user, pass)) {
+                    String sql = "INSERT INTO dbo.Sach (TenSach, TacGia, NhaXuatBản, NamXuatBản, SoLuong, MaTheLoai) VALUES (?, ?, ?, ?, ?, ?)";
                     PreparedStatement pstmt = conn.prepareStatement(sql);
-                    pstmt.setString(1, txtTenSach.getText());
-                    pstmt.setString(2, txtTacGia.getText());
-                    pstmt.setString(3, txtNXB.getText());
+                    pstmt.setString(1, txtTenSach.getText().trim());
+                    pstmt.setString(2, txtTacGia.getText().trim());
+                    pstmt.setString(3, txtNXB.getText().trim());
+
+                    if (namXB != null) pstmt.setInt(4, namXB);
+                    else pstmt.setNull(4, Types.INTEGER);
+
+                    if (soLuong != null) pstmt.setInt(5, soLuong);
+                    else pstmt.setNull(5, Types.INTEGER);
+
+                    if (maTheLoai != null) pstmt.setInt(6, maTheLoai);
+                    else pstmt.setNull(6, Types.INTEGER);
+
                     pstmt.executeUpdate();
-                    conn.close();
-                    
+
                     JOptionPane.showMessageDialog(null, "Thêm sách thành công!");
                     loadDataToTable();
                     clearForm();
@@ -147,21 +217,38 @@ public class QuanLySach extends JFrame {
             @Override
             public void actionPerformed(ActionEvent e) {
                 int row = table.getSelectedRow();
-                if (row == -1) {
+                if (row == -1 || txtMaSach.getText().trim().isEmpty()) {
                     JOptionPane.showMessageDialog(null, "Vui lòng chọn dòng cần sửa trên bảng!");
                     return;
                 }
-                try {
-                    Connection conn = DriverManager.getConnection(url, user, pass);
-                    String sql = "UPDATE Sach SET TenSach = ?, TacGia = ?, NhaXuatBản = ? WHERE MaSach = ?";
+
+                Integer namXB = parseNullableInt(txtNamXB.getText(), "Năm xuất bản");
+                if (namXB == null && !txtNamXB.getText().trim().isEmpty()) return;
+
+                Integer soLuong = parseNullableInt(txtSoLuong.getText(), "Số lượng");
+                if (soLuong == null && !txtSoLuong.getText().trim().isEmpty()) return;
+
+                Integer maTheLoai = getSelectedMaTheLoai();
+
+                try (Connection conn = DriverManager.getConnection(url, user, pass)) {
+                    String sql = "UPDATE dbo.Sach SET TenSach = ?, TacGia = ?, NhaXuatBản = ?, NamXuatBản = ?, SoLuong = ?, MaTheLoai = ? WHERE MaSach = ?";
                     PreparedStatement pstmt = conn.prepareStatement(sql);
-                    pstmt.setString(1, txtTenSach.getText());
-                    pstmt.setString(2, txtTacGia.getText());
-                    pstmt.setString(3, txtNXB.getText());
-                    pstmt.setString(4, txtMaSach.getText());
+                    pstmt.setString(1, txtTenSach.getText().trim());
+                    pstmt.setString(2, txtTacGia.getText().trim());
+                    pstmt.setString(3, txtNXB.getText().trim());
+
+                    if (namXB != null) pstmt.setInt(4, namXB);
+                    else pstmt.setNull(4, Types.INTEGER);
+
+                    if (soLuong != null) pstmt.setInt(5, soLuong);
+                    else pstmt.setNull(5, Types.INTEGER);
+
+                    if (maTheLoai != null) pstmt.setInt(6, maTheLoai);
+                    else pstmt.setNull(6, Types.INTEGER);
+
+                    pstmt.setInt(7, Integer.parseInt(txtMaSach.getText().trim()));
                     pstmt.executeUpdate();
-                    conn.close();
-                    
+
                     JOptionPane.showMessageDialog(null, "Cập nhật thành công!");
                     loadDataToTable();
                     clearForm();
@@ -172,25 +259,28 @@ public class QuanLySach extends JFrame {
             }
         });
 
-        // Nút Xóa
+        // Nút DELETE
         btnDelete.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 int row = table.getSelectedRow();
-                if (row == -1) {
+                if (row == -1 || txtMaSach.getText().trim().isEmpty()) {
                     JOptionPane.showMessageDialog(null, "Vui lòng chọn dòng cần xóa trên bảng!");
                     return;
                 }
-                int confirm = JOptionPane.showConfirmDialog(null, "Bạn có chắc chắn muốn xóa cuốn sách này?", "Xác nhận", JOptionPane.YES_NO_OPTION);
+                int confirm = JOptionPane.showConfirmDialog(
+                    null,
+                    "Bạn có chắc chắn muốn xóa cuốn sách này?",
+                    "Xác nhận",
+                    JOptionPane.YES_NO_OPTION
+                );
                 if (confirm == JOptionPane.YES_OPTION) {
-                    try {
-                        Connection conn = DriverManager.getConnection(url, user, pass);
-                        String sql = "DELETE FROM Sach WHERE MaSach = ?";
+                    try (Connection conn = DriverManager.getConnection(url, user, pass)) {
+                        String sql = "DELETE FROM dbo.Sach WHERE MaSach = ?";
                         PreparedStatement pstmt = conn.prepareStatement(sql);
-                        pstmt.setString(1, txtMaSach.getText());
+                        pstmt.setInt(1, Integer.parseInt(txtMaSach.getText().trim()));
                         pstmt.executeUpdate();
-                        conn.close();
-                        
+
                         JOptionPane.showMessageDialog(null, "Xóa thành công!");
                         loadDataToTable();
                         clearForm();
@@ -203,33 +293,110 @@ public class QuanLySach extends JFrame {
         });
     }
 
-    // Hàm tải dữ liệu từ cơ sở dữ liệu SQL Server lên JTable
-    public void loadDataToTable() {
-        model.setRowCount(0);
-        try {
-            Connection conn = DriverManager.getConnection(url, user, pass);
-            Statement stmt = conn.createStatement();
-            ResultSet rs = stmt.executeQuery("SELECT * FROM Sach");
+    private void loadTheLoaiToComboBox() {
+        cboTheLoai.removeAllItems();
+        cboTheLoai.addItem(new TheLoaiItem(0, "-- Chưa chọn thể loại --"));
+
+        String sql = "SELECT MaTheLoai, TenTheLoai FROM dbo.TheLoai ORDER BY TenTheLoai";
+        try (Connection conn = DriverManager.getConnection(url, user, pass);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
             while (rs.next()) {
-                model.addRow(new Object[]{
-                    rs.getInt("MaSach"),
-                    rs.getString("TenSach"),
-                    rs.getString("TacGia"),
-                    rs.getString("NhaXuatBản")
-                });
+                cboTheLoai.addItem(new TheLoaiItem(
+                    rs.getInt("MaTheLoai"),
+                    rs.getString("TenTheLoai")
+                ));
             }
-            conn.close();
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
-    // Hàm làm trống các ô nhập liệu sau khi thao tác
+    private Integer getSelectedMaTheLoai() {
+        TheLoaiItem selected = (TheLoaiItem) cboTheLoai.getSelectedItem();
+        if (selected == null || selected.getMaTheLoai() == 0) {
+            return null;
+        }
+        return selected.getMaTheLoai();
+    }
+
+    private void selectTheLoaiById(Integer maTheLoai) {
+        if (maTheLoai == null) {
+            cboTheLoai.setSelectedIndex(0);
+            return;
+        }
+        for (int i = 0; i < cboTheLoai.getItemCount(); i++) {
+            TheLoaiItem item = cboTheLoai.getItemAt(i);
+            if (item.getMaTheLoai() == maTheLoai) {
+                cboTheLoai.setSelectedIndex(i);
+                return;
+            }
+        }
+        cboTheLoai.setSelectedIndex(0);
+    }
+
+    public void loadDataToTable() {
+        model.setRowCount(0);
+        String sql = "SELECT s.MaSach, s.TenSach, s.TacGia, s.NhaXuatBản, s.NamXuatBản, s.SoLuong, s.MaTheLoai, tl.TenTheLoai " +
+                     "FROM dbo.Sach s " +
+                     "LEFT JOIN dbo.TheLoai tl ON s.MaTheLoai = tl.MaTheLoai " +
+                     "ORDER BY s.MaSach";
+        try (Connection conn = DriverManager.getConnection(url, user, pass);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                int namXB = rs.getInt("NamXuatBản");
+                Object namXBObj = rs.wasNull() ? null : namXB;
+
+                int soLuong = rs.getInt("SoLuong");
+                Object soLuongObj = rs.wasNull() ? null : soLuong;
+
+                int maTL = rs.getInt("MaTheLoai");
+                Object maTLObj = rs.wasNull() ? null : maTL;
+
+                String tenTL = rs.getString("TenTheLoai");
+
+                model.addRow(new Object[]{
+                    rs.getInt("MaSach"),
+                    rs.getString("TenSach"),
+                    rs.getString("TacGia"),
+                    rs.getString("NhaXuatBản"),
+                    namXBObj,
+                    soLuongObj,
+                    tenTL == null ? "" : tenTL,
+                    maTLObj
+                });
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private Integer parseNullableInt(String raw, String fieldName) {
+        String s = raw == null ? "" : raw.trim();
+        if (s.isEmpty()) return null;
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(null, fieldName + " phải là số nguyên hợp lệ!");
+            return null;
+        }
+    }
+
+    private String valueOrEmpty(Object val) {
+        return val == null ? "" : val.toString();
+    }
+
     public void clearForm() {
         txtMaSach.setText("");
         txtTenSach.setText("");
         txtTacGia.setText("");
         txtNXB.setText("");
+        txtNamXB.setText("");
+        txtSoLuong.setText("");
+        if (cboTheLoai.getItemCount() > 0) {
+            cboTheLoai.setSelectedIndex(0);
+        }
         table.clearSelection();
     }
 
