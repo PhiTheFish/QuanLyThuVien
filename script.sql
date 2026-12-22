@@ -1,4 +1,4 @@
-﻿USE master;
+USE master;
 GO
 
 -- Tao login admin neu chua co; neu da co thi cap nhat mat khau
@@ -76,508 +76,533 @@ BEGIN
 END;
 GO
 
--- Tao role nghiep vu neu chua co
-IF NOT EXISTS (
+-- Tao 5 bang dung theo so do
+IF OBJECT_ID(N'dbo.TheLoai', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.[TheLoai] (
+        [MaTheLoai] INT IDENTITY(1,1) NOT NULL,
+        [TenTheLoai] NVARCHAR(100) NOT NULL,
+        CONSTRAINT [PK_TheLoai] PRIMARY KEY ([MaTheLoai])
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.DocGia', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.[DocGia] (
+        [MaDocGia] INT IDENTITY(1,1) NOT NULL,
+        [HoTen] NVARCHAR(100) NOT NULL,
+        [NgaySinh] DATE NULL,
+        [SoDienThoai] VARCHAR(15) NULL,
+        [Email] VARCHAR(100) NULL,
+        CONSTRAINT [PK_DocGia] PRIMARY KEY ([MaDocGia])
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.Sach', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.[Sach] (
+        [MaSach] INT IDENTITY(1,1) NOT NULL,
+        [TenSach] NVARCHAR(200) NOT NULL,
+        [TacGia] NVARCHAR(100) NULL,
+        [NhaXuatBản] NVARCHAR(100) NULL,
+        [NamXuatBản] INT NULL,
+        [SoLuong] INT NULL,
+        [MaTheLoai] INT NULL,
+        CONSTRAINT [PK_Sach] PRIMARY KEY ([MaSach])
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.PhieuMuon', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.[PhieuMuon] (
+        [MaPhieuMuon] INT IDENTITY(1,1) NOT NULL,
+        [MaDocGia] INT NULL,
+        [NgayMuon] DATE NULL,
+        [NgayHenTra] DATE NULL,
+        [TrangThai] NVARCHAR(50) NULL,
+        CONSTRAINT [PK_PhieuMuon] PRIMARY KEY ([MaPhieuMuon])
+    );
+END;
+GO
+
+IF OBJECT_ID(N'dbo.ChiTietPhieuMuon', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.[ChiTietPhieuMuon] (
+        [MaPhieuMuon] INT NOT NULL,
+        [MaSach] INT NOT NULL,
+        [SoLuongMuon] INT NULL,
+        [TinhTrangSachKhiTra] NVARCHAR(100) NULL,
+        CONSTRAINT [PK_ChiTietPhieuMuon] PRIMARY KEY ([MaPhieuMuon], [MaSach])
+    );
+END;
+GO
+
+-- Tao khoa ngoai (FK) neu chua co
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Sach_TheLoai')
+BEGIN
+    ALTER TABLE dbo.[Sach] WITH CHECK
+    ADD CONSTRAINT [FK_Sach_TheLoai] FOREIGN KEY ([MaTheLoai])
+    REFERENCES dbo.[TheLoai] ([MaTheLoai]);
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_PhieuMuon_DocGia')
+BEGIN
+    ALTER TABLE dbo.[PhieuMuon] WITH CHECK
+    ADD CONSTRAINT [FK_PhieuMuon_DocGia] FOREIGN KEY ([MaDocGia])
+    REFERENCES dbo.[DocGia] ([MaDocGia]);
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_ChiTietPhieuMuon_PhieuMuon')
+BEGIN
+    ALTER TABLE dbo.[ChiTietPhieuMuon] WITH CHECK
+    ADD CONSTRAINT [FK_ChiTietPhieuMuon_PhieuMuon] FOREIGN KEY ([MaPhieuMuon])
+    REFERENCES dbo.[PhieuMuon] ([MaPhieuMuon]);
+END;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_ChiTietPhieuMuon_Sach')
+BEGIN
+    ALTER TABLE dbo.[ChiTietPhieuMuon] WITH CHECK
+    ADD CONSTRAINT [FK_ChiTietPhieuMuon_Sach] FOREIGN KEY ([MaSach])
+    REFERENCES dbo.[Sach] ([MaSach]);
+END;
+GO
+
+-- Du lieu mau cho bang TheLoai (khong trung lap khi chay lai)
+DECLARE @TheLoaiMau TABLE (TenTheLoai NVARCHAR(100));
+INSERT INTO @TheLoaiMau (TenTheLoai) VALUES
+    (N'Công nghệ thông tin'),
+    (N'Văn học'),
+    (N'Kinh tế - Quản lý'),
+    (N'Khoa học tự nhiên'),
+    (N'Lịch sử - Địa lý'),
+    (N'Ngoại ngữ'),
+    (N'Kỹ năng sống'),
+    (N'Thiếu nhi');
+
+INSERT INTO dbo.[TheLoai] ([TenTheLoai])
+SELECT m.TenTheLoai
+FROM @TheLoaiMau m
+WHERE NOT EXISTS (
     SELECT 1
-    FROM sys.database_principals
-    WHERE name = N'role_datdoan_nhanvien'
-)
-BEGIN
-    CREATE ROLE [role_datdoan_nhanvien];
-END;
-GO
-
-IF NOT EXISTS (
-    SELECT 1
-    FROM sys.database_role_members rm
-    JOIN sys.database_principals r
-        ON rm.role_principal_id = r.principal_id
-    JOIN sys.database_principals u
-        ON rm.member_principal_id = u.principal_id
-    WHERE r.name = N'role_datdoan_nhanvien'
-      AND u.name = N'admin'
-)
-BEGIN
-    ALTER ROLE [role_datdoan_nhanvien] ADD MEMBER [admin];
-END;
-GO
-
-CREATE FUNCTION dbo.[fn_TinhPhiShip](@KhoangCachKM DECIMAL(8,2))
-RETURNS DECIMAL(12,2)
-AS
-BEGIN
-    DECLARE @Phi DECIMAL(12,2);
-    IF @KhoangCachKM IS NULL OR @KhoangCachKM < 0 RETURN NULL;
-    SET @Phi = CASE
-        WHEN @KhoangCachKM <= 2 THEN 10000
-        WHEN @KhoangCachKM <= 5 THEN 15000
-        WHEN @KhoangCachKM <= 10 THEN 20000
-        ELSE 20000 + CEILING(@KhoangCachKM - 10) * 2000
-    END;
-    RETURN @Phi;
-END;
-
-GO
-CREATE TABLE dbo.[CUAHANG](
-	[MaCH] int IDENTITY(1,1) NOT NULL,
-	[TenCH] nvarchar(150) NOT NULL,
-	[DiaChi] nvarchar(255) NOT NULL,
-	[TrangThai] nvarchar(30) NOT NULL,
- CONSTRAINT [PK_CUAHANG] PRIMARY KEY ([MaCH])
-)
-GO
-CREATE TABLE dbo.[MONAN](
-	[MaMon] int IDENTITY(1,1) NOT NULL,
-	[MaCH] int NOT NULL,
-	[TenMon] nvarchar(150) NOT NULL,
-	[DonGia] decimal(12, 2) NOT NULL,
-	[TrangThai] nvarchar(30) NOT NULL,
- CONSTRAINT [PK_MONAN] PRIMARY KEY ([MaMon])
-)
-GO
-CREATE FUNCTION dbo.[fn_TimMonTheoCuaHang]
-(
-    @MaCH INT,
-    @TuKhoa NVARCHAR(150)
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    SELECT m.MaMon, m.MaCH, c.TenCH, m.TenMon, m.DonGia, m.TrangThai
-    FROM dbo.MONAN m
-    JOIN dbo.CUAHANG c ON c.MaCH = m.MaCH
-    WHERE m.MaCH = @MaCH
-      AND (@TuKhoa IS NULL OR m.TenMon LIKE N'%' + @TuKhoa + N'%')
+    FROM dbo.[TheLoai] t
+    WHERE t.[TenTheLoai] = m.TenTheLoai
 );
-
-GO
-CREATE TABLE dbo.[DONMON](
-	[MaDM] int IDENTITY(1,1) NOT NULL,
-	[MaKH] int NOT NULL,
-	[MaCH] int NOT NULL,
-	[NgayDat] datetime2(0) NOT NULL,
-	[TrangThai] nvarchar(30) NOT NULL,
-	[PhiShip] decimal(12, 2) NOT NULL,
-	[TongTien] decimal(12, 2) NOT NULL,
- CONSTRAINT [PK_DONMON] PRIMARY KEY ([MaDM])
-)
-GO
-CREATE TABLE dbo.[GIAOHANG](
-	[MaGH] int IDENTITY(1,1) NOT NULL,
-	[MaDM] int NOT NULL,
-	[MaNVGH] int NOT NULL,
-	[NgayGiao] datetime2(0) NULL,
-	[TrangThai] nvarchar(30) NOT NULL,
- CONSTRAINT [PK_GIAOHANG] PRIMARY KEY ([MaGH]),
- CONSTRAINT [UQ_GIAOHANG_MaDM] UNIQUE ([MaDM])
-)
-GO
-CREATE TABLE dbo.[KHACHHANG](
-	[MaKH] int IDENTITY(1,1) NOT NULL,
-	[HoTen] nvarchar(100) NOT NULL,
-	[SDT] varchar(15) NOT NULL,
-	[DiaChi] nvarchar(255) NULL,
- CONSTRAINT [PK_KHACHHANG] PRIMARY KEY ([MaKH]),
- CONSTRAINT [UQ_KHACHHANG_SDT] UNIQUE ([SDT])
-)
-GO
-CREATE TABLE dbo.[NHANVIENGIAOHANG](
-	[MaNVGH] int IDENTITY(1,1) NOT NULL,
-	[HoTen] nvarchar(100) NOT NULL,
-	[SDT] varchar(15) NOT NULL,
-	[TrangThai] nvarchar(30) NOT NULL,
- CONSTRAINT [PK_NHANVIENGIAOHANG] PRIMARY KEY ([MaNVGH]),
- CONSTRAINT [UQ_NHANVIENGIAOHANG_SDT] UNIQUE ([SDT])
-)
-GO
-CREATE TABLE dbo.[DANHGIA](
-	[MaDG] int IDENTITY(1,1) NOT NULL,
-	[MaKH] int NOT NULL,
-	[MaCH] int NOT NULL,
-	[Diem] tinyint NOT NULL,
-	[NoiDung] nvarchar(1000) NULL,
-	[NgayDG] datetime2(0) NOT NULL,
- CONSTRAINT [PK_DANHGIA] PRIMARY KEY ([MaDG]),
- CONSTRAINT [UQ_DANHGIA_KH_CH] UNIQUE ([MaKH],
-	[MaCH])
-)
-GO
-CREATE TABLE dbo.[ChiTietPhieuMuon](
-	[MaPhieuMuon] int NOT NULL,
-	[MaSach] int NOT NULL,
-	[SoLuongMuon] int NULL,
-	[TinhTrangSachKhiTra] nvarchar(100) NULL,
-PRIMARY KEY ([MaPhieuMuon],
-	[MaSach])
-)
-GO
-CREATE TABLE dbo.[CT_DONMON](
-	[MaDM] int NOT NULL,
-	[MaMon] int NOT NULL,
-	[SoLuong] int NOT NULL,
-	[DonGia] decimal(12, 2) NOT NULL,
-	[GhiChu] nvarchar(255) NULL,
- CONSTRAINT [PK_CT_DONMON] PRIMARY KEY ([MaDM],
-	[MaMon])
-)
-GO
-CREATE TABLE dbo.[DocGia](
-	[MaDocGia] int IDENTITY(1,1) NOT NULL,
-	[HoTen] nvarchar(100) NOT NULL,
-	[NgaySinh] date NULL,
-	[SoDienThoai] varchar(15) NULL,
-	[Email] varchar(100) NULL,
-PRIMARY KEY ([MaDocGia])
-)
-GO
-CREATE TABLE dbo.[PhieuMuon](
-	[MaPhieuMuon] int IDENTITY(1,1) NOT NULL,
-	[MaDocGia] int NULL,
-	[NgayMuon] date NULL,
-	[NgayHenTra] date NULL,
-	[TrangThai] nvarchar(50) NULL,
-PRIMARY KEY ([MaPhieuMuon])
-)
-GO
-CREATE TABLE dbo.[Sach](
-	[MaSach] int IDENTITY(1,1) NOT NULL,
-	[TenSach] nvarchar(200) NOT NULL,
-	[TacGia] nvarchar(100) NULL,
-	[NhaXuatBản] nvarchar(100) NULL,
-	[NamXuatBản] int NULL,
-	[SoLuong] int NULL,
-	[MaTheLoai] int NULL,
-PRIMARY KEY ([MaSach])
-)
-GO
-CREATE TABLE dbo.[TheLoai](
-	[MaTheLoai] int IDENTITY(1,1) NOT NULL,
-	[TenTheLoai] nvarchar(100) NOT NULL,
-PRIMARY KEY ([MaTheLoai])
-)
-GO
-CREATE VIEW dbo.[vw_DonHangChuaGiao]
-AS
-    SELECT d.MaDM, d.NgayDat, d.TrangThai AS TrangThaiDon,
-           kh.MaKH, kh.HoTen AS TenKhachHang, kh.SDT,
-           ch.MaCH, ch.TenCH, d.PhiShip, d.TongTien,
-           gh.MaGH, gh.TrangThai AS TrangThaiGiaoHang,
-           nv.HoTen AS NhanVienGiaoHang
-    FROM dbo.DONMON d
-    JOIN dbo.KHACHHANG kh ON kh.MaKH = d.MaKH
-    JOIN dbo.CUAHANG ch ON ch.MaCH = d.MaCH
-    LEFT JOIN dbo.GIAOHANG gh ON gh.MaDM = d.MaDM
-    LEFT JOIN dbo.NHANVIENGIAOHANG nv ON nv.MaNVGH = gh.MaNVGH
-    WHERE d.TrangThai NOT IN (N'Da giao', N'Da huy');
-
 GO
 
-CREATE VIEW dbo.[vw_DoanhThuDanhGiaCuaHang]
-AS
-    SELECT c.MaCH, c.TenCH,
-           COALESCE(d.SoDonDaGiao, 0) AS SoDonDaGiao,
-           COALESCE(d.DoanhThu, 0) AS DoanhThu,
-           COALESCE(dg.SoLuotDanhGia, 0) AS SoLuotDanhGia,
-           dg.DiemTrungBinh
-    FROM dbo.CUAHANG c
-    LEFT JOIN (
-        SELECT MaCH, COUNT(*) AS SoDonDaGiao, SUM(TongTien) AS DoanhThu
-        FROM dbo.DONMON
-        WHERE TrangThai = N'Da giao'
-        GROUP BY MaCH
-    ) d ON d.MaCH = c.MaCH
-    LEFT JOIN (
-        SELECT MaCH, COUNT(*) AS SoLuotDanhGia,
-               CAST(AVG(CAST(Diem AS DECIMAL(5,2))) AS DECIMAL(4,2)) AS DiemTrungBinh
-        FROM dbo.DANHGIA
-        GROUP BY MaCH
-    ) dg ON dg.MaCH = c.MaCH;
+Biểu tượng JAVA
+QuanLySach-v2
 
-GO
+package Main;
 
-CREATE INDEX [IX_CT_DONMON_MaMon] ON dbo.[CT_DONMON]
-(
-	[MaMon] ASC
-)
-GO
-CREATE INDEX [IX_DONMON_MaCH_TrangThai_NgayDat] ON dbo.[DONMON]
-(
-	[MaCH] ASC,
-	[TrangThai] ASC,
-	[NgayDat] ASC
-)
-GO
-CREATE INDEX [IX_DONMON_MaKH_NgayDat] ON dbo.[DONMON]
-(
-	[MaKH] ASC,
-	[NgayDat] DESC
-)
-GO
-CREATE INDEX [IX_MONAN_MaCH_TrangThai] ON dbo.[MONAN]
-(
-	[MaCH] ASC,
-	[TrangThai] ASC
-)
-GO
-ALTER TABLE dbo.[CUAHANG] ADD  CONSTRAINT [DF_CUAHANG_TrangThai]  DEFAULT (N'Dang hoat dong') FOR [TrangThai]
-GO
-ALTER TABLE dbo.[DANHGIA] ADD  CONSTRAINT [DF_DANHGIA_NgayDG]  DEFAULT (sysdatetime()) FOR [NgayDG]
-GO
-ALTER TABLE dbo.[DONMON] ADD  CONSTRAINT [DF_DONMON_NgayDat]  DEFAULT (sysdatetime()) FOR [NgayDat]
-GO
-ALTER TABLE dbo.[DONMON] ADD  CONSTRAINT [DF_DONMON_TrangThai]  DEFAULT (N'Cho xu ly') FOR [TrangThai]
-GO
-ALTER TABLE dbo.[DONMON] ADD  CONSTRAINT [DF_DONMON_PhiShip]  DEFAULT ((0)) FOR [PhiShip]
-GO
-ALTER TABLE dbo.[DONMON] ADD  CONSTRAINT [DF_DONMON_TongTien]  DEFAULT ((0)) FOR [TongTien]
-GO
-ALTER TABLE dbo.[GIAOHANG] ADD  CONSTRAINT [DF_GIAOHANG_TrangThai]  DEFAULT (N'Dang giao') FOR [TrangThai]
-GO
-ALTER TABLE dbo.[MONAN] ADD  CONSTRAINT [DF_MONAN_TrangThai]  DEFAULT (N'Con hang') FOR [TrangThai]
-GO
-ALTER TABLE dbo.[NHANVIENGIAOHANG] ADD  CONSTRAINT [DF_NHANVIENGIAOHANG_TrangThai]  DEFAULT (N'Dang hoat dong') FOR [TrangThai]
-GO
-ALTER TABLE dbo.[PhieuMuon] ADD  DEFAULT (getdate()) FOR [NgayMuon]
-GO
-ALTER TABLE dbo.[ChiTietPhieuMuon]  WITH CHECK ADD FOREIGN KEY([MaPhieuMuon])
-REFERENCES dbo.[PhieuMuon] ([MaPhieuMuon])
-GO
-ALTER TABLE dbo.[ChiTietPhieuMuon]  WITH CHECK ADD FOREIGN KEY([MaSach])
-REFERENCES dbo.[Sach] ([MaSach])
-GO
-ALTER TABLE dbo.[CT_DONMON]  WITH CHECK ADD  CONSTRAINT [FK_CT_DONMON_DONMON] FOREIGN KEY([MaDM])
-REFERENCES dbo.[DONMON] ([MaDM])
-GO
-ALTER TABLE dbo.[CT_DONMON] CHECK CONSTRAINT [FK_CT_DONMON_DONMON]
-GO
-ALTER TABLE dbo.[CT_DONMON]  WITH CHECK ADD  CONSTRAINT [FK_CT_DONMON_MONAN] FOREIGN KEY([MaMon])
-REFERENCES dbo.[MONAN] ([MaMon])
-GO
-ALTER TABLE dbo.[CT_DONMON] CHECK CONSTRAINT [FK_CT_DONMON_MONAN]
-GO
-ALTER TABLE dbo.[DANHGIA]  WITH CHECK ADD  CONSTRAINT [FK_DANHGIA_CUAHANG] FOREIGN KEY([MaCH])
-REFERENCES dbo.[CUAHANG] ([MaCH])
-GO
-ALTER TABLE dbo.[DANHGIA] CHECK CONSTRAINT [FK_DANHGIA_CUAHANG]
-GO
-ALTER TABLE dbo.[DANHGIA]  WITH CHECK ADD  CONSTRAINT [FK_DANHGIA_KHACHHANG] FOREIGN KEY([MaKH])
-REFERENCES dbo.[KHACHHANG] ([MaKH])
-GO
-ALTER TABLE dbo.[DANHGIA] CHECK CONSTRAINT [FK_DANHGIA_KHACHHANG]
-GO
-ALTER TABLE dbo.[DONMON]  WITH CHECK ADD  CONSTRAINT [FK_DONMON_CUAHANG] FOREIGN KEY([MaCH])
-REFERENCES dbo.[CUAHANG] ([MaCH])
-GO
-ALTER TABLE dbo.[DONMON] CHECK CONSTRAINT [FK_DONMON_CUAHANG]
-GO
-ALTER TABLE dbo.[DONMON]  WITH CHECK ADD  CONSTRAINT [FK_DONMON_KHACHHANG] FOREIGN KEY([MaKH])
-REFERENCES dbo.[KHACHHANG] ([MaKH])
-GO
-ALTER TABLE dbo.[DONMON] CHECK CONSTRAINT [FK_DONMON_KHACHHANG]
-GO
-ALTER TABLE dbo.[GIAOHANG]  WITH CHECK ADD  CONSTRAINT [FK_GIAOHANG_DONMON] FOREIGN KEY([MaDM])
-REFERENCES dbo.[DONMON] ([MaDM])
-GO
-ALTER TABLE dbo.[GIAOHANG] CHECK CONSTRAINT [FK_GIAOHANG_DONMON]
-GO
-ALTER TABLE dbo.[GIAOHANG]  WITH CHECK ADD  CONSTRAINT [FK_GIAOHANG_NHANVIEN] FOREIGN KEY([MaNVGH])
-REFERENCES dbo.[NHANVIENGIAOHANG] ([MaNVGH])
-GO
-ALTER TABLE dbo.[GIAOHANG] CHECK CONSTRAINT [FK_GIAOHANG_NHANVIEN]
-GO
-ALTER TABLE dbo.[MONAN]  WITH CHECK ADD  CONSTRAINT [FK_MONAN_CUAHANG] FOREIGN KEY([MaCH])
-REFERENCES dbo.[CUAHANG] ([MaCH])
-GO
-ALTER TABLE dbo.[MONAN] CHECK CONSTRAINT [FK_MONAN_CUAHANG]
-GO
-ALTER TABLE dbo.[PhieuMuon]  WITH CHECK ADD FOREIGN KEY([MaDocGia])
-REFERENCES dbo.[DocGia] ([MaDocGia])
-GO
-ALTER TABLE dbo.[Sach]  WITH CHECK ADD FOREIGN KEY([MaTheLoai])
-REFERENCES dbo.[TheLoai] ([MaTheLoai])
-GO
-ALTER TABLE dbo.[CT_DONMON]  WITH CHECK ADD  CONSTRAINT [CK_CT_DONMON_DonGia] CHECK  (([DonGia]>(0)))
-GO
-ALTER TABLE dbo.[CT_DONMON] CHECK CONSTRAINT [CK_CT_DONMON_DonGia]
-GO
-ALTER TABLE dbo.[CT_DONMON]  WITH CHECK ADD  CONSTRAINT [CK_CT_DONMON_SoLuong] CHECK  (([SoLuong]>(0)))
-GO
-ALTER TABLE dbo.[CT_DONMON] CHECK CONSTRAINT [CK_CT_DONMON_SoLuong]
-GO
-ALTER TABLE dbo.[CUAHANG]  WITH CHECK ADD  CONSTRAINT [CK_CUAHANG_TrangThai] CHECK  (([TrangThai]=N'Ngung hoat dong' OR [TrangThai]=N'Tam dong' OR [TrangThai]=N'Dang hoat dong'))
-GO
-ALTER TABLE dbo.[CUAHANG] CHECK CONSTRAINT [CK_CUAHANG_TrangThai]
-GO
-ALTER TABLE dbo.[DANHGIA]  WITH CHECK ADD  CONSTRAINT [CK_DANHGIA_Diem] CHECK  (([Diem]>=(1) AND [Diem]<=(5)))
-GO
-ALTER TABLE dbo.[DANHGIA] CHECK CONSTRAINT [CK_DANHGIA_Diem]
-GO
-ALTER TABLE dbo.[DONMON]  WITH CHECK ADD  CONSTRAINT [CK_DONMON_PhiShip] CHECK  (([PhiShip]>=(0)))
-GO
-ALTER TABLE dbo.[DONMON] CHECK CONSTRAINT [CK_DONMON_PhiShip]
-GO
-ALTER TABLE dbo.[DONMON]  WITH CHECK ADD  CONSTRAINT [CK_DONMON_TongTien] CHECK  (([TongTien]>=(0)))
-GO
-ALTER TABLE dbo.[DONMON] CHECK CONSTRAINT [CK_DONMON_TongTien]
-GO
-ALTER TABLE dbo.[DONMON]  WITH CHECK ADD  CONSTRAINT [CK_DONMON_TrangThai] CHECK  (([TrangThai]=N'Da huy' OR [TrangThai]=N'Da giao' OR [TrangThai]=N'Dang giao' OR [TrangThai]=N'Dang chuan bi' OR [TrangThai]=N'Da xac nhan' OR [TrangThai]=N'Cho xu ly'))
-GO
-ALTER TABLE dbo.[DONMON] CHECK CONSTRAINT [CK_DONMON_TrangThai]
-GO
-ALTER TABLE dbo.[GIAOHANG]  WITH CHECK ADD  CONSTRAINT [CK_GIAOHANG_TrangThai] CHECK  (([TrangThai]=N'Giao that bai' OR [TrangThai]=N'Da giao' OR [TrangThai]=N'Dang giao' OR [TrangThai]=N'Cho nhan don'))
-GO
-ALTER TABLE dbo.[GIAOHANG] CHECK CONSTRAINT [CK_GIAOHANG_TrangThai]
-GO
-ALTER TABLE dbo.[KHACHHANG]  WITH CHECK ADD  CONSTRAINT [CK_KHACHHANG_SDT] CHECK  ((len([SDT])>=(9) AND len([SDT])<=(15)))
-GO
-ALTER TABLE dbo.[KHACHHANG] CHECK CONSTRAINT [CK_KHACHHANG_SDT]
-GO
-ALTER TABLE dbo.[MONAN]  WITH CHECK ADD  CONSTRAINT [CK_MONAN_DonGia] CHECK  (([DonGia]>(0)))
-GO
-ALTER TABLE dbo.[MONAN] CHECK CONSTRAINT [CK_MONAN_DonGia]
-GO
-ALTER TABLE dbo.[MONAN]  WITH CHECK ADD  CONSTRAINT [CK_MONAN_TrangThai] CHECK  (([TrangThai]=N'Ngung ban' OR [TrangThai]=N'Con hang'))
-GO
-ALTER TABLE dbo.[MONAN] CHECK CONSTRAINT [CK_MONAN_TrangThai]
-GO
-ALTER TABLE dbo.[NHANVIENGIAOHANG]  WITH CHECK ADD  CONSTRAINT [CK_NHANVIENGIAOHANG_SDT] CHECK  ((len([SDT])>=(9) AND len([SDT])<=(15)))
-GO
-ALTER TABLE dbo.[NHANVIENGIAOHANG] CHECK CONSTRAINT [CK_NHANVIENGIAOHANG_SDT]
-GO
-ALTER TABLE dbo.[NHANVIENGIAOHANG]  WITH CHECK ADD  CONSTRAINT [CK_NHANVIENGIAOHANG_TrangThai] CHECK  (([TrangThai]=N'Ngung hoat dong' OR [TrangThai]=N'Tam nghi' OR [TrangThai]=N'Dang hoat dong'))
-GO
-ALTER TABLE dbo.[NHANVIENGIAOHANG] CHECK CONSTRAINT [CK_NHANVIENGIAOHANG_TrangThai]
-GO
-CREATE PROCEDURE dbo.[usp_BaoCaoDoanhThu]
-    @TuNgay DATE,
-    @DenNgay DATE,
-    @MaCH INT = NULL
-AS
-BEGIN
-    SET NOCOUNT ON;
-    IF @TuNgay IS NULL OR @DenNgay IS NULL OR @TuNgay > @DenNgay
-    BEGIN
-        RAISERROR(N'Khoang ngay bao cao khong hop le.', 16, 1);
-        RETURN;
-    END
+import javax.swing.*;
+import javax.swing.border.TitledBorder;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.sql.*;
 
-    SELECT c.MaCH, c.TenCH,
-           COUNT(d.MaDM) AS SoDonDaGiao,
-           COALESCE(SUM(d.TongTien), 0) AS DoanhThu
-    FROM dbo.CUAHANG c
-    LEFT JOIN dbo.DONMON d
-      ON d.MaCH = c.MaCH
-     AND d.TrangThai = N'Da giao'
-     AND d.NgayDat >= @TuNgay
-     AND d.NgayDat < DATEADD(DAY, 1, @DenNgay)
-    WHERE @MaCH IS NULL OR c.MaCH = @MaCH
-    GROUP BY c.MaCH, c.TenCH
-    ORDER BY DoanhThu DESC, c.TenCH;
-END;
+public class QuanLySach extends JFrame {
+    private static final long serialVersionUID = 1L;
+    private JTextField txtMaSach, txtTenSach, txtTacGia, txtNXB, txtNamXB, txtSoLuong;
+    private JComboBox<TheLoaiItem> cboTheLoai;
+    private JTable table;
+    private DefaultTableModel model;
 
-GO
-CREATE PROCEDURE dbo.[usp_CapNhatGiaoHang]
-    @MaGH INT,
-    @TrangThaiGH NVARCHAR(30),
-    @NgayGiao DATETIME2(0) = NULL
-AS
-BEGIN
-    SET NOCOUNT ON;
-    SET XACT_ABORT ON;
-    BEGIN TRY
-        BEGIN TRANSACTION;
-        IF @TrangThaiGH NOT IN (N'Cho nhan don', N'Dang giao', N'Da giao', N'Giao that bai')
-        BEGIN
-            RAISERROR(N'Trang thai giao hang khong hop le.', 16, 1);
-            RETURN;
-        END
-        IF NOT EXISTS (SELECT 1 FROM dbo.GIAOHANG WHERE MaGH = @MaGH)
-        BEGIN
-            RAISERROR(N'Khong tim thay phieu giao hang.', 16, 1);
-            RETURN;
-        END
+    // Kết nối CSDL
+    // Thay đổi 'DESKTOP-ASI6E70\SQLEXPRESS:1433' thành tên Server/Instance trên máy thầy cô để có thể kết nối
+    String url = "jdbc:sqlserver://DESKTOP-ASI6E70\\SQLEXPRESS:1433;databaseName=QuanLyThuvien;encrypt=true;trustServerCertificate=true;";
+    String user = "admin";
+    String pass = "123456";
 
-        UPDATE dbo.GIAOHANG
-        SET TrangThai = @TrangThaiGH,
-            NgayGiao = CASE WHEN @TrangThaiGH = N'Da giao' THEN COALESCE(@NgayGiao, SYSDATETIME()) ELSE @NgayGiao END
-        WHERE MaGH = @MaGH;
+    private static class TheLoaiItem {
+        private final int maTheLoai;
+        private final String tenTheLoai;
 
-        UPDATE d
-        SET TrangThai = CASE
-            WHEN @TrangThaiGH = N'Da giao' THEN N'Da giao'
-            WHEN @TrangThaiGH = N'Giao that bai' THEN N'Da huy'
-            WHEN @TrangThaiGH = N'Dang giao' THEN N'Dang giao'
-            ELSE d.TrangThai END
-        FROM dbo.DONMON d
-        JOIN dbo.GIAOHANG g ON g.MaDM = d.MaDM
-        WHERE g.MaGH = @MaGH;
-        COMMIT TRANSACTION;
-    END TRY
-    BEGIN CATCH
-        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
-        DECLARE @ErrMsg NVARCHAR(4000) = ERROR_MESSAGE();
-        RAISERROR(@ErrMsg, 16, 1);
-    END CATCH;
-END;
+        public TheLoaiItem(int maTheLoai, String tenTheLoai) {
+            this.maTheLoai = maTheLoai;
+            this.tenTheLoai = tenTheLoai;
+        }
 
-GO
-CREATE PROCEDURE dbo.[usp_TiepNhanDon]
-    @MaKH INT,
-    @MaCH INT,
-    @MaMon INT,
-    @SoLuong INT,
-    @PhiShip DECIMAL(12,2) = 0,
-    @GhiChu NVARCHAR(255) = NULL,
-    @MaDMMoi INT OUTPUT
-AS
-BEGIN
-    SET NOCOUNT ON;
-    SET XACT_ABORT ON;
+        public int getMaTheLoai() {
+            return maTheLoai;
+        }
 
-    BEGIN TRY
-        BEGIN TRANSACTION;
-        IF @SoLuong <= 0
-        BEGIN
-            RAISERROR(N'So luong phai lon hon 0.', 16, 1);
-            RETURN;
-        END
-        IF @PhiShip < 0
-        BEGIN
-            RAISERROR(N'Phi ship khong duoc am.', 16, 1);
-            RETURN;
-        END
-        IF NOT EXISTS (SELECT 1 FROM dbo.KHACHHANG WHERE MaKH = @MaKH)
-        BEGIN
-            RAISERROR(N'Khach hang khong ton tai.', 16, 1);
-            RETURN;
-        END
-        IF NOT EXISTS (SELECT 1 FROM dbo.CUAHANG WHERE MaCH = @MaCH AND TrangThai = N'Dang hoat dong')
-        BEGIN
-            RAISERROR(N'Cua hang khong ton tai hoac dang dong.', 16, 1);
-            RETURN;
-        END
-        IF NOT EXISTS (SELECT 1 FROM dbo.MONAN WHERE MaMon = @MaMon AND MaCH = @MaCH AND TrangThai = N'Con hang')
-        BEGIN
-            RAISERROR(N'Mon an khong ton tai, khong thuoc cua hang hoac da ngung ban.', 16, 1);
-            RETURN;
-        END
+        @Override
+        public String toString() {
+            return tenTheLoai;
+        }
+    }
 
-        INSERT dbo.DONMON(MaKH, MaCH, TrangThai, PhiShip, TongTien)
-        VALUES (@MaKH, @MaCH, N'Cho xu ly', @PhiShip, @PhiShip);
-        SET @MaDMMoi = CONVERT(INT, SCOPE_IDENTITY());
+    public QuanLySach() {
+        setTitle("Phần Mềm Quản Lý Thư Viện - Quản Lý Sách");
+        setSize(1020, 660);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+        setLayout(new BorderLayout(10, 10));
 
-        INSERT dbo.CT_DONMON(MaDM, MaMon, SoLuong, DonGia, GhiChu)
-        SELECT @MaDMMoi, MaMon, @SoLuong, DonGia, @GhiChu
-        FROM dbo.MONAN WHERE MaMon = @MaMon;
+        // Tiêu đề
+        JPanel panelTop = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        panelTop.setBackground(new Color(230, 235, 245));
+        JLabel lblTitle = new JLabel("📚 Danh Sách Sách Trong Thư Viện");
+        lblTitle.setFont(new Font("Arial", Font.BOLD, 20));
+        lblTitle.setForeground(new Color(0, 100, 0));
+        panelTop.add(lblTitle);
+        add(panelTop, BorderLayout.NORTH);
 
-        COMMIT TRANSACTION;
-    END TRY
-    BEGIN CATCH
-        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
-        DECLARE @ErrMsg NVARCHAR(4000) = ERROR_MESSAGE();
-        RAISERROR(@ErrMsg, 16, 1);
-    END CATCH;
-END;
+        // Bảng ở giữa
+        model = new DefaultTableModel() {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        model.addColumn("Mã Sách");
+        model.addColumn("Tên Sách");
+        model.addColumn("Tác Giả");
+        model.addColumn("Nhà Xuất Bản");
+        model.addColumn("Năm Xuất Bản");
+        model.addColumn("Số Lượng");
+        model.addColumn("Thể Loại");
+        model.addColumn("MaTheLoai"); // Cột ẩn để đồng bộ JComboBox
 
-GO
+        table = new JTable(model);
+        JScrollPane scrollPane = new JScrollPane(table);
+
+        // Ẩn cột MaTheLoai trên giao diện nhưng vẫn giữ dữ liệu trong model
+        table.getColumnModel().getColumn(7).setMinWidth(0);
+        table.getColumnModel().getColumn(7).setMaxWidth(0);
+        table.getColumnModel().getColumn(7).setPreferredWidth(0);
+
+        // Nhập và nút
+        JPanel panelBottom = new JPanel(new BorderLayout(10, 10));
+
+        // Các ô nhập liệu (Bên trái)
+        JPanel panelFields = new JPanel(new GridLayout(7, 2, 10, 10));
+        panelFields.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createEtchedBorder(), "Thông tin chi tiết",
+            TitledBorder.LEFT, TitledBorder.TOP, new Font("Arial", Font.BOLD, 12), Color.BLUE
+        ));
+
+        panelFields.add(new JLabel("  Mã Sách:"));
+        txtMaSach = new JTextField();
+        txtMaSach.setEditable(false);
+        txtMaSach.setBackground(new Color(240, 240, 240));
+        panelFields.add(txtMaSach);
+
+        panelFields.add(new JLabel("  Tên Sách:"));
+        txtTenSach = new JTextField();
+        panelFields.add(txtTenSach);
+
+        panelFields.add(new JLabel("  Tác Giả:"));
+        txtTacGia = new JTextField();
+        panelFields.add(txtTacGia);
+
+        panelFields.add(new JLabel("  Nhà Xuất Bản:"));
+        txtNXB = new JTextField();
+        panelFields.add(txtNXB);
+
+        panelFields.add(new JLabel("  Năm Xuất Bản:"));
+        txtNamXB = new JTextField();
+        panelFields.add(txtNamXB);
+
+        panelFields.add(new JLabel("  Số Lượng:"));
+        txtSoLuong = new JTextField();
+        panelFields.add(txtSoLuong);
+
+        panelFields.add(new JLabel("  Thể Loại:"));
+        cboTheLoai = new JComboBox<>();
+        panelFields.add(cboTheLoai);
+
+        // Các nút thao tác ADD, UPDATE, DELETE (Bên phải)
+        JPanel panelButtons = new JPanel(new GridLayout(3, 1, 10, 15));
+        panelButtons.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        JButton btnAdd = new JButton("➕ ADD");
+        JButton btnUpdate = new JButton("🔄 Update");
+        JButton btnDelete = new JButton("❌ Delete");
+
+        btnAdd.setBackground(new Color(220, 245, 220));
+        btnUpdate.setBackground(new Color(220, 235, 255));
+        btnDelete.setBackground(new Color(255, 220, 220));
+
+        panelButtons.add(btnAdd);
+        panelButtons.add(btnUpdate);
+        panelButtons.add(btnDelete);
+
+        panelBottom.add(panelFields, BorderLayout.CENTER);
+        panelBottom.add(panelButtons, BorderLayout.EAST);
+
+        // Gộp bảng và phần nhập liệu lại
+        JPanel panelCenterMain = new JPanel(new BorderLayout(5, 5));
+        panelCenterMain.add(scrollPane, BorderLayout.CENTER);
+        panelCenterMain.add(panelBottom, BorderLayout.SOUTH);
+
+        add(panelCenterMain, BorderLayout.CENTER);
+
+        // Nạp dữ liệu ban đầu
+        loadTheLoaiToComboBox();
+        loadDataToTable();
+
+        // Chọn dòng trên bảng
+        table.getSelectionModel().addListSelectionListener(_ -> {
+            int row = table.getSelectedRow();
+            if (row >= 0) {
+                txtMaSach.setText(valueOrEmpty(table.getValueAt(row, 0)));
+                txtTenSach.setText(valueOrEmpty(table.getValueAt(row, 1)));
+                txtTacGia.setText(valueOrEmpty(table.getValueAt(row, 2)));
+                txtNXB.setText(valueOrEmpty(table.getValueAt(row, 3)));
+                txtNamXB.setText(valueOrEmpty(table.getValueAt(row, 4)));
+                txtSoLuong.setText(valueOrEmpty(table.getValueAt(row, 5)));
+
+                Object maTLObj = table.getValueAt(row, 7);
+                Integer maTL = (maTLObj instanceof Integer) ? (Integer) maTLObj : null;
+                selectTheLoaiById(maTL);
+            }
+        });
+
+        // Nút ADD
+        btnAdd.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                if (txtTenSach.getText().trim().isEmpty() || txtTacGia.getText().trim().isEmpty()) {
+                    JOptionPane.showMessageDialog(null, "Vui lòng nhập tên sách và tác giả!");
+                    return;
+                }
+
+                Integer namXB = parseNullableInt(txtNamXB.getText(), "Năm xuất bản");
+                if (namXB == null && !txtNamXB.getText().trim().isEmpty()) return;
+
+                Integer soLuong = parseNullableInt(txtSoLuong.getText(), "Số lượng");
+                if (soLuong == null && !txtSoLuong.getText().trim().isEmpty()) return;
+
+                Integer maTheLoai = getSelectedMaTheLoai();
+
+                try (Connection conn = DriverManager.getConnection(url, user, pass)) {
+                    String sql = "INSERT INTO dbo.Sach (TenSach, TacGia, NhaXuatBản, NamXuatBản, SoLuong, MaTheLoai) VALUES (?, ?, ?, ?, ?, ?)";
+                    PreparedStatement pstmt = conn.prepareStatement(sql);
+                    pstmt.setString(1, txtTenSach.getText().trim());
+                    pstmt.setString(2, txtTacGia.getText().trim());
+                    pstmt.setString(3, txtNXB.getText().trim());
+
+                    if (namXB != null) pstmt.setInt(4, namXB);
+                    else pstmt.setNull(4, Types.INTEGER);
+
+                    if (soLuong != null) pstmt.setInt(5, soLuong);
+                    else pstmt.setNull(5, Types.INTEGER);
+
+                    if (maTheLoai != null) pstmt.setInt(6, maTheLoai);
+                    else pstmt.setNull(6, Types.INTEGER);
+
+                    pstmt.executeUpdate();
+
+                    JOptionPane.showMessageDialog(null, "Thêm sách thành công!");
+                    loadDataToTable();
+                    clearForm();
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                    JOptionPane.showMessageDialog(null, "Lỗi thêm: " + ex.getMessage());
+                }
+            }
+        });
+
+        // Nút UPDATE
+        btnUpdate.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                int row = table.getSelectedRow();
+                if (row == -1 || txtMaSach.getText().trim().isEmpty()) {
+                    JOptionPane.showMessageDialog(null, "Vui lòng chọn dòng cần sửa trên bảng!");
+                    return;
+                }
+
+                Integer namXB = parseNullableInt(txtNamXB.getText(), "Năm xuất bản");
+                if (namXB == null && !txtNamXB.getText().trim().isEmpty()) return;
+
+                Integer soLuong = parseNullableInt(txtSoLuong.getText(), "Số lượng");
+                if (soLuong == null && !txtSoLuong.getText().trim().isEmpty()) return;
+
+                Integer maTheLoai = getSelectedMaTheLoai();
+
+                try (Connection conn = DriverManager.getConnection(url, user, pass)) {
+                    String sql = "UPDATE dbo.Sach SET TenSach = ?, TacGia = ?, NhaXuatBản = ?, NamXuatBản = ?, SoLuong = ?, MaTheLoai = ? WHERE MaSach = ?";
+                    PreparedStatement pstmt = conn.prepareStatement(sql);
+                    pstmt.setString(1, txtTenSach.getText().trim());
+                    pstmt.setString(2, txtTacGia.getText().trim());
+                    pstmt.setString(3, txtNXB.getText().trim());
+
+                    if (namXB != null) pstmt.setInt(4, namXB);
+                    else pstmt.setNull(4, Types.INTEGER);
+
+                    if (soLuong != null) pstmt.setInt(5, soLuong);
+                    else pstmt.setNull(5, Types.INTEGER);
+
+                    if (maTheLoai != null) pstmt.setInt(6, maTheLoai);
+                    else pstmt.setNull(6, Types.INTEGER);
+
+                    pstmt.setInt(7, Integer.parseInt(txtMaSach.getText().trim()));
+                    pstmt.executeUpdate();
+
+                    JOptionPane.showMessageDialog(null, "Cập nhật thành công!");
+                    loadDataToTable();
+                    clearForm();
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                    JOptionPane.showMessageDialog(null, "Lỗi cập nhật: " + ex.getMessage());
+                }
+            }
+        });
+
+        // Nút DELETE
+        btnDelete.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                int row = table.getSelectedRow();
+                if (row == -1 || txtMaSach.getText().trim().isEmpty()) {
+                    JOptionPane.showMessageDialog(null, "Vui lòng chọn dòng cần xóa trên bảng!");
+                    return;
+                }
+                int confirm = JOptionPane.showConfirmDialog(
+                    null,
+                    "Bạn có chắc chắn muốn xóa cuốn sách này?",
+                    "Xác nhận",
+                    JOptionPane.YES_NO_OPTION
+                );
+                if (confirm == JOptionPane.YES_OPTION) {
+                    try (Connection conn = DriverManager.getConnection(url, user, pass)) {
+                        String sql = "DELETE FROM dbo.Sach WHERE MaSach = ?";
+                        PreparedStatement pstmt = conn.prepareStatement(sql);
+                        pstmt.setInt(1, Integer.parseInt(txtMaSach.getText().trim()));
+                        pstmt.executeUpdate();
+
+                        JOptionPane.showMessageDialog(null, "Xóa thành công!");
+                        loadDataToTable();
+                        clearForm();
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                        JOptionPane.showMessageDialog(null, "Lỗi xóa: " + ex.getMessage());
+                    }
+                }
+            }
+        });
+    }
+
+    private void loadTheLoaiToComboBox() {
+        cboTheLoai.removeAllItems();
+        cboTheLoai.addItem(new TheLoaiItem(0, "-- Chưa chọn thể loại --"));
+
+        String sql = "SELECT MaTheLoai, TenTheLoai FROM dbo.TheLoai ORDER BY TenTheLoai";
+        try (Connection conn = DriverManager.getConnection(url, user, pass);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                cboTheLoai.addItem(new TheLoaiItem(
+                    rs.getInt("MaTheLoai"),
+                    rs.getString("TenTheLoai")
+                ));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private Integer getSelectedMaTheLoai() {
+        TheLoaiItem selected = (TheLoaiItem) cboTheLoai.getSelectedItem();
+        if (selected == null || selected.getMaTheLoai() == 0) {
+            return null;
+        }
+        return selected.getMaTheLoai();
+    }
+
+    private void selectTheLoaiById(Integer maTheLoai) {
+        if (maTheLoai == null) {
+            cboTheLoai.setSelectedIndex(0);
+            return;
+        }
+        for (int i = 0; i < cboTheLoai.getItemCount(); i++) {
+            TheLoaiItem item = cboTheLoai.getItemAt(i);
+            if (item.getMaTheLoai() == maTheLoai) {
+                cboTheLoai.setSelectedIndex(i);
+                return;
+            }
+        }
+        cboTheLoai.setSelectedIndex(0);
+    }
+
+    public void loadDataToTable() {
+        model.setRowCount(0);
+        String sql = "SELECT s.MaSach, s.TenSach, s.TacGia, s.NhaXuatBản, s.NamXuatBản, s.SoLuong, s.MaTheLoai, tl.TenTheLoai " +
+                     "FROM dbo.Sach s " +
+                     "LEFT JOIN dbo.TheLoai tl ON s.MaTheLoai = tl.MaTheLoai " +
+                     "ORDER BY s.MaSach";
+        try (Connection conn = DriverManager.getConnection(url, user, pass);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                int namXB = rs.getInt("NamXuatBản");
+                Object namXBObj = rs.wasNull() ? null : namXB;
+
+                int soLuong = rs.getInt("SoLuong");
+                Object soLuongObj = rs.wasNull() ? null : soLuong;
+
+                int maTL = rs.getInt("MaTheLoai");
+                Object maTLObj = rs.wasNull() ? null : maTL;
+
+                String tenTL = rs.getString("TenTheLoai");
+
+                model.addRow(new Object[]{
+                    rs.getInt("MaSach"),
+                    rs.getString("TenSach"),
+                    rs.getString("TacGia"),
+                    rs.getString("NhaXuatBản"),
+                    namXBObj,
+                    soLuongObj,
+                    tenTL == null ? "" : tenTL,
+                    maTLObj
+                });
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private Integer parseNullableInt(String raw, String fieldName) {
+        String s = raw == null ? "" : raw.trim();
+        if (s.isEmpty()) return null;
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(null, fieldName + " phải là số nguyên hợp lệ!");
+            return null;
+        }
+    }
+
+    private String valueOrEmpty(Object val) {
+        return val == null ? "" : val.toString();
+    }
+
+    public void clearForm() {
+        txtMaSach.setText("");
+        txtTenSach.setText("");
+        txtTacGia.setText("");
+        txtNXB.setText("");
+        txtNamXB.setText("");
+        txtSoLuong.setText("");
+        if (cboTheLoai.getItemCount() > 0) {
+            cboTheLoai.setSelectedIndex(0);
+        }
+        table.clearSelection();
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            new QuanLySach().setVisible(true);
+        });
+    }
+}
