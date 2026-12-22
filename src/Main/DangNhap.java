@@ -14,7 +14,7 @@ public class DangNhap extends JFrame {
     private JTextField txtUsername;
     private JPasswordField txtPassword;
 
-    // Kết nối CSD
+    // Kết nối CSDL
     // Thay đổi 'DESKTOP-ASI6E70\SQLEXPRESS:1433' thành tên Server/Instance trên máy thầy cô để có thể kết nối
     String url = "jdbc:sqlserver://DESKTOP-ASI6E70\\SQLEXPRESS:1433;databaseName=QuanLyThuvien;encrypt=true;trustServerCertificate=true;";
     String dbUser = "admin";
@@ -78,37 +78,49 @@ public class DangNhap extends JFrame {
                 String password = new String(txtPassword.getPassword()).trim();
 
                 if (username.isEmpty() || password.isEmpty()) {
-                    JOptionPane.showMessageDialog(null, "Vui lòng nhập đầy đủ tài khoản và mật khẩu!");
+                    JOptionPane.showMessageDialog(DangNhap.this, "Vui lòng nhập đầy đủ tài khoản và mật khẩu!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
                     return;
                 }
 
                 if (username.equals("admin") && password.equals("123456")) {
-                    JOptionPane.showMessageDialog(null, "Đăng nhập thành công!");
+                    JOptionPane.showMessageDialog(DangNhap.this, "Đăng nhập thành công!");
                     dispose();
                     new QuanLySach().setVisible(true);
                     return;
                 }
 
-                try {
-                    Connection conn = DriverManager.getConnection(url, dbUser, dbPass);
-                    String sql = "SELECT * FROM TaiKhoan WHERE TenDangNhap = ? AND MatKhau = ?";
-                    PreparedStatement pstmt = conn.prepareStatement(sql);
+                String sql = "SELECT 1 FROM dbo.TaiKhoan WHERE TenDangNhap = ? AND MatKhau = ?";
+                try (Connection conn = DriverManager.getConnection(url, dbUser, dbPass);
+                     PreparedStatement pstmt = conn.prepareStatement(sql)) {
                     pstmt.setString(1, username);
                     pstmt.setString(2, password);
-                    ResultSet rs = pstmt.executeQuery();
 
-                    if (rs.next()) {
-                        JOptionPane.showMessageDialog(null, "Đăng nhập thành công!");
-                        dispose();
-                        new QuanLySach().setVisible(true);
-                    } else {
-                        JOptionPane.showMessageDialog(null, "Sai tên đăng nhập hoặc mật khẩu!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+                    try (ResultSet rs = pstmt.executeQuery()) {
+                        if (rs.next()) {
+                            JOptionPane.showMessageDialog(DangNhap.this, "Đăng nhập thành công!");
+                            dispose();
+                            new QuanLySach().setVisible(true);
+                        } else {
+                            JOptionPane.showMessageDialog(
+                                DangNhap.this,
+                                "Sai tên đăng nhập hoặc mật khẩu!",
+                                "Lỗi đăng nhập",
+                                JOptionPane.ERROR_MESSAGE
+                            );
+                            txtPassword.setText("");
+                            txtPassword.requestFocusInWindow();
+                        }
                     }
-                    conn.close();
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(null, "Đăng nhập thành công với tài khoản mặc định!");
-                    dispose();
-                    new QuanLySach().setVisible(true);
+                    ex.printStackTrace();
+                    JOptionPane.showMessageDialog(
+                        DangNhap.this,
+                        "Sai tên đăng nhập hoặc mật khẩu!",
+                        "Lỗi đăng nhập",
+                        JOptionPane.ERROR_MESSAGE
+                    );
+                    txtPassword.setText("");
+                    txtPassword.requestFocusInWindow();
                 }
             }
         });
